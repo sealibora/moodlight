@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Moodle ülesannete töölaud</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet" />
+  <style>
+    :root{
+      --bg: #0b1020;
+      --card: #111833;
+      --muted: #94a3b8;
+      --text: #e2e8f0;
+      --accent: #5b9cff;
+      --ring: rgba(91,156,255,.25);
+      --border: #1f2a44;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body{
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 800px at 10% -10%, #1a2044 0%, var(--bg) 40%),
+                  radial-gradient(1000px 600px at 110% 10%, #0f1b3d 0%, var(--bg) 50%);
+      color: var(--text);
+    }
+    .container{ max-width: 1200px; margin: 32px auto; padding: 0 16px 40px; }
+    .appbar{
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35); backdrop-filter: blur(6px);
+    }
+    .brand{ display:flex; align-items:center; gap:12px; }
+    .logo{ width: 36px; height: 36px; border-radius: 10px; background: conic-gradient(from 210deg at 50% 50%, #60a5fa, #34d399, #f59e0b, #60a5fa); box-shadow: 0 0 0 6px var(--ring); }
+    .title { margin:0; font-size: 18px; font-weight: 700; letter-spacing:.2px; }
+    .subtitle { margin:0; font-size: 12px; color: var(--muted); }
+    .actions{ display:flex; align-items:center; gap:8px; }
+    .btn{
+      appearance: none; border: 1px solid var(--border); color: var(--text);
+      background: #0f152b; padding: 9px 12px; border-radius: 10px; font-weight: 600;
+      cursor: pointer; transition: transform .05s ease, box-shadow .2s ease, background .2s;
+      box-shadow: 0 4px 16px rgba(0,0,0,.25);
+    }
+    .btn:hover{ box-shadow: 0 6px 22px rgba(0,0,0,.35); background: #131b3a; }
+    .btn:active{ transform: translateY(1px); }
+    .btn.primary{ border-color: #264173; background: linear-gradient(180deg, #1a2a54, #142145); }
+    .chip{ font-size:12px; padding:6px 10px; border-radius: 999px; background:#0d142b; border:1px solid var(--border); color:var(--muted); }
+
+    .panel{
+      margin-top: 18px; background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.02), 0 12px 28px rgba(0,0,0,.35);
+    }
+    .led-wrap{ margin-top: 8px; }
+    .led-track{
+      height: 16px; width: 100%; border-radius: 999px; position: relative; overflow: hidden;
+      background: linear-gradient(90deg, #0b1229, #0d1430); border: 1px solid var(--border);
+    }
+    .led-fill{
+      position:absolute; inset:0 auto 0 0; width:0%;
+      background: linear-gradient(90deg, #ef4444, #f59e0b, #22c55e);
+      filter: saturate(1.1); transition: width .6s ease; border-right: 1px solid rgba(255,255,255,.25);
+    }
+    .meta{ display:flex; align-items:center; justify-content: space-between; margin-top:8px; font-size: 13px; color: var(--muted); }
+    .columns{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 22px; }
+    @media (max-width: 900px){ .columns{ grid-template-columns: 1fr; } }
+    .column{ background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); min-height: 240px; padding: 10px; }
+    .column h3{ margin: 4px 6px 10px; font-size: 14px; font-weight: 700; color: var(--muted); }
+    .dropzone{ min-height: 180px; }
+    .task{
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.01));
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin: 10px 6px;
+      box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: grab;
+    }
+    .task:hover{ border-color:#2a3c6b; }
+    .task.dragging{ opacity: .6; }
+    .task a{ text-decoration: none; color: inherit; display:block; }
+    .task strong{ display:block; margin-bottom: 4px; font-weight: 700; }
+    .task small{ color: var(--muted); }
+    #calendar{ margin-top: 22px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+    .fc .fc-toolbar-title{ font-weight:700; }
+    #status{ margin-top: 8px; color: var(--muted); font-size: 14px; }
+
+    [data-theme="light"] {
+  --bg: #f6f8fb;
+  --card: #ffffff;
+  --muted: #5b6472;
+  --text: #0f172a;
+  --accent: #2458b3;
+  --ring: rgba(36,88,179,.2);
+  --border: #e5e9f2;
+}
+
+[data-theme="light"] body {
+  background: radial-gradient(1000px 600px at 10% -10%, #f1f5ff 0%, var(--bg) 40%),
+              radial-gradient(800px 500px at 110% 10%, #eef2ff 0%, var(--bg) 60%);
+}
+
+[data-theme="light"] .btn {
+  background: #f4f7ff;
+  color: #0f172a;
+}
+[data-theme="light"] .btn:hover {
+  background: #e9efff;
+}
+
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="appbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <p class="title" id="title">Moodle ülesannete töölaud</p>
+          <p class="subtitle" id="subtitle">LED-valgusriba ja kalendar</p>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="chip" id="userChip">✓ Autenditud</span>
+        <button class="btn" id="langBtn" title="Vaheta keel">English</button>
+        <button class="btn" id="themeBtn" title="Vaheta teemat">Hele teema</button>
+        <button class="btn primary" id="logoutBtn">Logi välja</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div><strong id="ledTitle">LED-valgriba (edenemine)</strong></div>
+      <div class="led-wrap">
+        <div class="led-track"><div class="led-fill" id="led-bar-fill"></div></div>
+      </div>
+      <div class="meta">
+        <div id="completion-bar">Lõpetatud: 0%</div>
+        <div id="status">Ülesannete laadimine...</div>
+      </div>
+    </section>
+
+    <section class="columns">
+      <div class="column" ondragover="allowDrop(event)" ondrop="drop(event, 'not-started')">
+        <h3 id="colNotStarted">Pole alustatud</h3>
+        <div class="dropzone" id="not-started-col"></div>
+      </div>
+      <div class="column" ondragover="allowDrop(event)" ondrop="drop(event, 'in-progress')">
+        <h3 id="colInProgress">Pooleli</h3>
+        <div class="dropzone" id="in-progress-col"></div>
+      </div>
+      <div class="column" ondragover="allowDrop(event)" ondrop="drop(event, 'done')">
+        <h3 id="colDone">Tehtud</h3>
+        <div class="dropzone" id="done-col"></div>
+      </div>
+    </section>
+
+    <section id="calendar"></section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/locales-all.global.min.js"></script>
+  <script>
+    const I18N = {
+      et: {
+        title: 'Moodle ülesannete töölaud',
+        subtitle: 'LED-valgusriba ja kalendar',
+        ledTitle: 'LED-valgusriba (edenemine)',
+        completion: (n) => `Lõpetatud: ${n}%`,
+        loading: 'Ülesannete laadimine...',
+        loaded: (n) => `Laaditud ${n} ülesannet`,
+        noToken: 'Märgendit ei leitud. Palun logi esmalt sisse.',
+        noTasks: 'Tulevasi ülesandeid ei leitud!',
+        error: (e) => `Viga ülesannete toomisel: ${e}`,
+        notStarted: 'Pole alustatud',
+        inProgress: 'Pooleli',
+        done: 'Tehtud',
+        unknownCourse: 'Tundmatu kursus',
+        due: 'Tähtaeg:',
+        langBtn: 'English',
+        logout: 'Logi välja',
+        authed: '✓ Autenditud',
+      },
+      en: {
+        title: 'Moodle Tasks Dashboard',
+        subtitle: 'LED bar and calendar',
+        ledTitle: 'LED Light Bar (Progress)',
+        completion: (n) => `Completion: ${n}%`,
+        loading: 'Loading tasks...',
+        loaded: (n) => `Loaded ${n} tasks`,
+        noToken: 'No token found. Please log in first.',
+        noTasks: 'No upcoming tasks found!',
+        error: (e) => `Error fetching tasks: ${e}`,
+        notStarted: 'Not Started',
+        inProgress: 'In Progress',
+        done: 'Done',
+        unknownCourse: 'Unknown course',
+        due: 'Due:',
+        langBtn: 'Eesti keel',
+        logout: 'Log out',
+        authed: '✓ Authenticated',
+      }
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const urlLang = (params.get('lang') || '').toLowerCase();
+    let lang = ['et','en'].includes(urlLang) ? urlLang : (localStorage.getItem('moodleLang') || 'et');
+
+    const token = params.get('token');
+    const statusEl = document.getElementById('status');
+    const ledFill = document.getElementById('led-bar-fill');
+    const completionText = document.getElementById('completion-bar');
+    const btnLang = document.getElementById('langBtn');
+    const btnLogout = document.getElementById('logoutBtn');
+    const btnTheme = document.getElementById('themeBtn');
+    let theme = localStorage.getItem('moodleTheme') || 'dark';
+
+    const titleEl = document.getElementById('title');
+    const subtitleEl = document.getElementById('subtitle');
+    const ledTitleEl = document.getElementById('ledTitle');
+    const colNotStarted = document.getElementById('colNotStarted');
+    const colInProgress = document.getElementById('colInProgress');
+    const colDone = document.getElementById('colDone');
+    const userChip = document.getElementById('userChip');
+
+    let tasksByStatus = JSON.parse(localStorage.getItem('moodleTasks') || '{}');
+    let allEvents = [];
+    let calendar;
+
+    btnLang.addEventListener('click', () => {
+      lang = (lang === 'et') ? 'en' : 'et';
+      localStorage.setItem('moodleLang', lang);
+      const p = new URLSearchParams(window.location.search);
+      p.set('lang', lang);
+      window.history.replaceState({}, '', `${location.pathname}?${p.toString()}`);
+      applyTranslations();
+      if (calendar) calendar.setOption('locale', lang === 'et' ? 'et' : 'en-gb');
+      renderTaskColumns(allEvents);
+    });
+
+
+    btnLogout.addEventListener('click', () => {
+      const p = new URLSearchParams();
+      p.set('lang', lang);           
+      window.location.href = `login.html?${p.toString()}`;
+    });
+
+
+    function applyTheme() {
+      document.documentElement.setAttribute('data-theme', theme);
+      btnTheme.textContent = (theme === 'dark')
+      ? (lang === 'et' ? 'Hele teema' : 'Light theme')
+      : (lang === 'et' ? 'Tume teema' : 'Dark theme');
+      }
+
+    btnTheme.addEventListener('click', () => {
+      theme = (theme === 'dark') ? 'light' : 'dark';
+      localStorage.setItem('moodleTheme', theme);
+      applyTheme();
+      });
+
+
+    applyTheme();
+
+    function applyTranslations(){
+      const t = I18N[lang];
+      document.documentElement.lang = lang === 'et' ? 'et' : 'en';
+      titleEl.textContent = t.title;
+      subtitleEl.textContent = t.subtitle;
+      ledTitleEl.textContent = t.ledTitle;
+      colNotStarted.textContent = t.notStarted;
+      colInProgress.textContent = t.inProgress;
+      colDone.textContent = t.done;
+      btnLang.textContent = t.langBtn;
+      btnLogout.textContent = t.logout;
+      userChip.textContent = t.authed;
+      completionText.textContent = t.completion(Math.round(completionRatio()*100));
+      if (!token) statusEl.textContent = t.noToken;
+    }
+
+    applyTranslations();
+
+    if (!token) {
+      statusEl.textContent = I18N[lang].noToken;
+    } else {
+      fetchTasks();
+    }
+
+    async function fetchTasks(){
+      const now = Math.floor(Date.now() / 1000);
+      const past = now - 90 * 24 * 3600;     // 90 päeva tagasi
+      const future = now + 60 * 24 * 3600;   // 60 päeva tulevikku
+      const body = new URLSearchParams();
+      body.append('wstoken', token);
+      body.append('wsfunction', 'core_calendar_get_action_events_by_timesort');
+      body.append('moodlewsrestformat', 'json');
+      body.append('timesortfrom', past.toString());
+      body.append('timesortto', future.toString());
+      body.append('limitnum', '50');
+
+      try{
+        const res = await fetch('https://moodle.tlu.ee/webservice/rest/server.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body
+          });
+        const data = await res.json();
+          if (!data || !data.events){
+          statusEl.textContent = I18N[lang].noTasks;
+          allEvents = [];
+          renderTaskColumns([]);
+          updateLEDBar();
+          renderCalendar([]);
+          return;
+        }
+        allEvents = data.events;
+        statusEl.textContent = I18N[lang].loaded(data.events.length);
+        renderTaskColumns(data.events);
+        updateLEDBar();
+        renderCalendar(data.events);
+        }catch(err){
+        statusEl.textContent = I18N[lang].error(err);
+        }
+    }
+
+    function renderTaskColumns(events){
+      const notStarted = document.getElementById('not-started-col');
+      const inProgress = document.getElementById('in-progress-col');
+      const done = document.getElementById('done-col');
+      notStarted.innerHTML = '';
+      inProgress.innerHTML = '';
+      done.innerHTML = '';
+
+      const locale = (lang === 'et') ? 'et-EE' : 'en-GB';
+
+      events.forEach(event => {
+        const id = event.id;
+        const st = tasksByStatus[id] || 'not-started';
+        const due = new Date(event.timestart * 1000);
+        const el = document.createElement('div');
+        el.className = 'task';
+        el.draggable = true;
+        el.ondragstart = (e) => drag(e, id);
+
+        const link = `https://moodle.tlu.ee/calendar/view.php?view=day&time=${event.timestart}`;
+        const t = I18N[lang];
+
+        el.innerHTML = `<a href="${link}" target="_blank" rel="noopener noreferrer">
+                          <strong>${event.name}</strong>
+                          <small>${event.course?.fullname || t.unknownCourse}</small><br>
+                          <small>${t.due} ${due.toLocaleString(locale)}</small>
+                        </a>`;
+
+        if (st === 'done') done.appendChild(el);
+        else if (st === 'in-progress') inProgress.appendChild(el);
+        else notStarted.appendChild(el);
+      });
+    }
+
+    function drag(ev, taskId){ ev.dataTransfer.setData('text/plain', taskId); ev.target.classList.add('dragging'); }
+    function allowDrop(ev){ ev.preventDefault(); }
+
+    function drop(ev, newStatus){
+      ev.preventDefault();
+      const taskId = ev.dataTransfer.getData('text/plain');
+      tasksByStatus[taskId] = newStatus;
+      localStorage.setItem('moodleTasks', JSON.stringify(tasksByStatus));
+      updateLEDBar();
+      renderTaskColumns(allEvents);
+    }
+
+    function completionRatio(){
+      const v = Object.values(tasksByStatus);
+      const total = v.length;
+      const doneCount = v.filter(x => x === 'done').length;
+      return total ? (doneCount/total) : 0;
+    }
+
+    function updateLEDBar(){
+      const ratio = completionRatio();
+      ledFill.style.width = `${Math.round(ratio*100)}%`;
+      const t = I18N[lang];
+      completionText.textContent = t.completion(Math.round(ratio*100));
+    }
+
+    function renderCalendar(events){
+      const calendarEl = document.getElementById('calendar');
+      const calendarEvents = events.map(event => ({
+      title: event.name,
+      start: new Date(event.timestart * 1000),
+      allDay: false
+      }));
+
+  if (calendar){
+    calendar.removeAllEvents();
+    calendar.addEventSource(calendarEvents);
+    if (calendar.updateSize) calendar.updateSize();
+    return;
+  }
+
+  calendar = new FullCalendar.Calendar(calendarEl, {
+    initialView: 'dayGridMonth',
+    height: 520,
+    locale: (lang === 'et') ? 'et' : 'en-gb',
+    headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek' },
+    events: calendarEvents
+  });
+  calendar.render();
+}
+</script>
+</body>
+</html>
