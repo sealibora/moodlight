@@ -140,6 +140,13 @@ RAPIDJSON_NAMESPACE_BEGIN
 #define RAPIDJSON_PARSE_DEFAULT_FLAGS kParseNoFlags
 #endif
 
+bool string_parse_found_zero = false;
+bool string_parse_escape_invalid = false;
+
+std::string cache;
+bool collect_cache = false;
+
+
 //! Combination of parseFlags
 /*! \see Reader::Parse, Document::Parse, Document::ParseInsitu, Document::ParseStream
  */
@@ -210,9 +217,9 @@ struct BaseReaderHandler {
     bool Double(double) { return static_cast<Override&>(*this).Default(); }
     /// enabled via kParseNumbersAsStringsFlag, string is not null-terminated (use length)
     bool RawNumber(const Ch* str, SizeType len, bool copy) { return static_cast<Override&>(*this).String(str, len, copy); }
-    bool String(const Ch*, SizeType, bool) { return static_cast<Override&>(*this).Default(); }
+    bool String(const Ch*, SizeType, bool, bool) { return static_cast<Override&>(*this).Default(); }
     bool StartObject() { return static_cast<Override&>(*this).Default(); }
-    bool Key(const Ch* str, SizeType len, bool copy) { return static_cast<Override&>(*this).String(str, len, copy); }
+    bool Key(const Ch* str, SizeType len, bool copy, bool string_parse_found_zero) { return static_cast<Override&>(*this).String(str, len, copy, string_parse_found_zero); }
     bool EndObject(SizeType) { return static_cast<Override&>(*this).Default(); }
     bool StartArray() { return static_cast<Override&>(*this).Default(); }
     bool EndArray(SizeType) { return static_cast<Override&>(*this).Default(); }
@@ -620,11 +627,12 @@ public:
     bool IterativeParseNext(InputStream& is, Handler& handler) {
         while (RAPIDJSON_LIKELY(is.Peek() != '\0')) {
             SkipWhitespaceAndComments<parseFlags>(is);
+            //ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
 
             Token t = Tokenize(is.Peek());
             IterativeParsingState n = Predict(state_, t);
             IterativeParsingState d = Transit<parseFlags>(state_, t, n, is, handler);
-
+            ESP_LOGI("moodel", "parseresult code: %d state: %d -> %d (prediction: %d)", parseResult_.Code(), state_, d, n);
             // If we've finished or hit an error...
             if (RAPIDJSON_UNLIKELY(IsIterativeParsingCompleteState(d))) {
                 // Report errors.
@@ -670,22 +678,110 @@ public:
 
         return true;
     }
+static inline bool is_incomplete_token_error(rapidjson::ParseErrorCode ec) {
+  using namespace rapidjson;
+  switch (ec) {
+    case kParseErrorStringMissQuotationMark:         // ended mid "string
+    case kParseErrorStringEscapeInvalid:             // split \u or escape
+    case kParseErrorStringUnicodeEscapeInvalidHex:
+    case kParseErrorObjectMissColon:                 // split just before ':'
+    case kParseErrorArrayMissCommaOrSquareBracket:   // split before ',' or ']'
+    case kParseErrorObjectMissCommaOrCurlyBracket:   // split before ',' or '}'
+    case kParseErrorNumberMissFraction:              // split number like 1.
+    case kParseErrorNumberMissExponent:              // split number like 1e
+      return true;
+    default:
+      return false;
+  }
+}
 
   // Add inside class rapidjson::Reader (public:)
   template <unsigned parseFlags, typename InputStream, typename Handler>
-  bool IterativeParseNextNonFatal(InputStream& is, Handler& handler, bool may_have_more) {
+  bool IterativeParseNextNonFatal(InputStream& is, Handler& handler, bool may_have_more, bool debug=false, bool broken_key=false, bool broken_string=false) {
+    // ESP_LOGI("moodle_setup", "ENTERING nonfatal state: %d", state_);
     // Drive until we either advance, finish, or block
+    if (is.Peek() == '\0') {
+      // ESP_LOGE("moodle_setup", "Peek == 0, TAKE");
+      is.Take();
+    }
+    if (is.Peek() == '\0') {
+      // ESP_LOGE("moodle_setup", "Peek == 0, TAKE");
+      is.Take();
+    }
 
+
+    IterativeParsingState old_state = state_;
+    if (broken_key) {
+      state_ = IterativeParsingMemberDelimiterState;
+      // ESP_LOGE("moodle_setup", "BROKEN KEY");
+      is.Take();
+    }
+    if (broken_string) {
+      // state_ = IterativeParsingKeyValueDelimiterState;
+      // state_ = IterativeParsingMemberKeyState,
+      //state_ = IterativeParsingMemberDelimiterState;
+      //  state_ = IterativeParsingMemberValueState;
+      // state_ = IterativeParsingElementState;
+      state_ = IterativeParsingKeyValueDelimiterState, // 13
+
+      // state_ = IterativeParsingMemberDelimiterState;
+      // ESP_LOGE("moodle_setup", "BROKEN STRING");
+      // ESP_LOGE("moodel_setup", "removing : %d", is.Peek());
+      is.Take();
+      // ESP_LOGE("moodel_setup", "now next : %d", is.Peek());
+    }
+
+    //ESP_LOGI("moodel", "LOOOPING ON CHUNK state: %d", state_);
     while (RAPIDJSON_LIKELY(is.Peek() != '\0')) {
-        ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
+      //ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
         SkipWhitespaceAndComments<parseFlags>(is);
 
+        //ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
         Token t = Tokenize(is.Peek());
         IterativeParsingState n = Predict(state_, t);
+        //if (is.Tell() > 50)
+        // ESP_LOGI("moodel", " state: %d -> prediction: %d, t: %d", state_, n, t);
+        if (n == IterativeParsingErrorState) {
+
+          ESP_LOGI("moodel", "predict gave us 1 code: %d old_state:%d state:%d  n:%d, t: %d, tell: %d char: %d", parseResult_.Code(), old_state, state_, n, t, is.Tell(), is.Peek());
+          //ESP_LOGI("moodel", "predict gave us 1 take: %d ", is.Take());
+          // ESP_LOGI("moodel", "predict gave us 1 take: %d ", is.Take());
+          // ESP_LOGI("moodel", "predict gave us 1 take: %d ", is.Take());
+          // ESP_LOGI("moodel", "predict gave us 1 take: %d ", is.Take());
+          if (state_ == IterativeParsingMemberValueState && t == 10) {
+            //state_ = IterativeParsingMemberKeyState;
+            n = IterativeParsingValueState;
+            ESP_LOGI("moodel", "SET n  = %d", state_);
+            // debug = true;
+            IterativeParsingState d = Transit<parseFlags>(state_, t, n, is, handler);
+            ESP_LOGI("moodel", "DEBUG code: %d old_state:%d state:%d  d:%d, n:%d, t: %d", parseResult_.Code(), old_state, state_, d, n, t);
+            continue;
+
+          }
+          else {
+            parseResult_.Clear();
+            return false;
+          }
+        }
+
         IterativeParsingState d = Transit<parseFlags>(state_, t, n, is, handler);
-        ESP_LOGI("moodel", "parseresult code: %d state: %d -> %d (prediction: %d)", parseResult_.Code(), state_, d, n);
+
+        if (debug) {
+          ESP_LOGI("moodel", "DEBUG code: %d old_state:%d state:%d  d:%d, n:%d, t: %d", parseResult_.Code(), old_state, state_, d, n, t);
+        }
+        
+        //ESP_LOGI("moodel", "parseresult code: %d state: %d -> %d (prediction: %d)", parseResult_.Code(), state_, d, n);
+        if (is_incomplete_token_error(parseResult_.Code())) {
+
+          ESP_LOGI("moodel", "IS_INCOMPLETE code: %d old_state:%d state:%d  d:%d, n:%d, t: %d", parseResult_.Code(), old_state, state_, d, n, t);
+          ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
+          parseResult_.Clear();
+          return false;
+        }
+
+
         if (parseResult_.IsError()) {
-          ESP_LOGE("moodel", "%s", GetParseError_En(parseResult_.Code()));
+          ESP_LOGE("moodel", "ERROR: %s", GetParseError_En(parseResult_.Code()));
         }
         parseResult_.Clear();
         // Finished or error?
@@ -694,7 +790,8 @@ public:
                 // If this "error" happened mid-chunk and more data may arrive,
                 // treat it as a soft block: DON'T call HandleError, DON'T change state_.
                 if (may_have_more) {
-                  ESP_LOGE("moodle_setup", "RETURN FALSE ");
+                  ESP_LOGI("moodle_setup", "is.Peek() = %d is.Tell() = %d", is.Peek(), is.Tell());
+                  ESP_LOGI("moodel", "CHUNK ENDS old: %d state: %d d: %d", old_state, state_, d);
                     // parser state_ remains unchanged; caller should feed more bytes
                     return false;
                 }
@@ -719,13 +816,32 @@ public:
             }
             return true; // Done
         }
-
+        old_state = state_;
         // Normal state transition
         state_ = d;
+
+
+        // if chunk end and parsing waiting for next chunk
+        //ESP_LOGI("moodle_setup", "STATE transition %d %d %d ", is.Peek(), d, IterativeParsingArrayInitialState);
+        if (is.Peek() == '\0' && d >= IterativeParsingArrayInitialState) {
+          is.Take();
+          return false;
+        }
+
 
         // If we consumed a non-delimiter, we've invoked the handler → report progress
         if (!IsIterativeParsingDelimiterState(n))
             return true;
+    }
+
+    if (is.Peek() == '\0') {
+      //      ESP_LOGI("moodle_setup", "TAKING A ZERO");
+      is.Take();
+    }
+
+    if (is.Peek() == '\0') {
+      //      ESP_LOGI("moodle_setup", "TAKING A ZERO");
+      is.Take();
     }
 
     // Ran out of bytes in InputStream
@@ -837,7 +953,12 @@ private:
             RAPIDJSON_PARSE_ERROR_EARLY_RETURN_VOID;
 
             if (RAPIDJSON_UNLIKELY(!Consume(is, ':')))
+              {
                 RAPIDJSON_PARSE_ERROR(kParseErrorObjectMissColon, is.Tell());
+              }
+            else {
+              ESP_LOGE("moodle_setup", "Eating :");
+            }
 
             SkipWhitespaceAndComments<parseFlags>(is);
             RAPIDJSON_PARSE_ERROR_EARLY_RETURN_VOID;
@@ -967,8 +1088,9 @@ private:
     template<typename InputStream>
     RAPIDJSON_FORCEINLINE static bool Consume(InputStream& is, typename InputStream::Ch expect) {
         if (RAPIDJSON_LIKELY(is.Peek() == expect)) {
-            is.Take();
-            return true;
+          if (collect_cache) cache.push_back(is.Take());
+          else is.Take();
+          return true;
         }
         else
             return false;
@@ -980,6 +1102,9 @@ private:
         unsigned codepoint = 0;
         for (int i = 0; i < 4; i++) {
             Ch c = is.Peek();
+            if (c == '\0') {
+              return codepoint;
+            }
             codepoint <<= 4;
             codepoint += static_cast<unsigned>(c);
             if (c >= '0' && c <= '9')
@@ -1001,6 +1126,7 @@ private:
     class StackStream {
     public:
         typedef CharType Ch;
+
 
         StackStream(internal::Stack<StackAllocator>& stack) : stack_(stack), length_(0) {}
         RAPIDJSON_FORCEINLINE void Put(Ch c) {
@@ -1044,7 +1170,8 @@ private:
             size_t length = s.PutEnd(head) - 1;
             RAPIDJSON_ASSERT(length <= 0xFFFFFFFF);
             const typename TargetEncoding::Ch* const str = reinterpret_cast<typename TargetEncoding::Ch*>(head);
-            success = (isKey ? handler.Key(str, SizeType(length), false) : handler.String(str, SizeType(length), false));
+            success = (isKey ? handler.Key(str, SizeType(length), false, string_parse_found_zero) : handler.String(str, SizeType(length), false, string_parse_found_zero));
+            string_parse_found_zero = false;
         }
         else {
             StackStream<typename TargetEncoding::Ch> stackStream(stack_);
@@ -1052,7 +1179,8 @@ private:
             RAPIDJSON_PARSE_ERROR_EARLY_RETURN_VOID;
             SizeType length = static_cast<SizeType>(stackStream.Length()) - 1;
             const typename TargetEncoding::Ch* const str = stackStream.Pop();
-            success = (isKey ? handler.Key(str, length, true) : handler.String(str, length, true));
+            success = (isKey ? handler.Key(str, length, true, string_parse_found_zero) : handler.String(str, length, true, string_parse_found_zero));
+            string_parse_found_zero = false;
         }
         if (RAPIDJSON_UNLIKELY(!success))
             RAPIDJSON_PARSE_ERROR(kParseErrorTermination, s.Tell());
@@ -1116,8 +1244,13 @@ private:
                     }
                     TEncoding::Encode(os, codepoint);
                 }
-                else
-                    RAPIDJSON_PARSE_ERROR(kParseErrorStringEscapeInvalid, escapeOffset);
+                else {
+                  ESP_LOGE("moodle_setup", "PARSE STRING ESCAPE INVALID");
+                  string_parse_found_zero = true;
+                  string_parse_escape_invalid = true;
+                  //RAPIDJSON_PARSE_ERROR(kParseErrorStringEscapeInvalid, escapeOffset);
+                  return;
+                }
             }
             else if (RAPIDJSON_UNLIKELY(c == '"')) {    // Closing double quote
                 is.Take();
@@ -1125,10 +1258,13 @@ private:
                 return;
             }
             else if (RAPIDJSON_UNLIKELY(static_cast<unsigned>(c) < 0x20)) { // RFC 4627: unescaped = %x20-21 / %x23-5B / %x5D-10FFFF
-                if (c == '\0')
-                    RAPIDJSON_PARSE_ERROR(kParseErrorStringMissQuotationMark, is.Tell());
-                else
-                    RAPIDJSON_PARSE_ERROR(kParseErrorStringInvalidEncoding, is.Tell());
+              if (c == '\0') {
+                   // ESP_LOGE("moodle_setup", "PARSESTRING FOUND NULL");
+                   string_parse_found_zero = true;
+                   return;
+                   RAPIDJSON_PARSE_ERROR(kParseErrorStringMissQuotationMark, is.Tell()); }
+              else
+                   RAPIDJSON_PARSE_ERROR(kParseErrorStringInvalidEncoding, is.Tell());
             }
             else {
                 size_t offset = is.Tell();
@@ -1823,18 +1959,36 @@ private:
     // Parse any JSON value
     template<unsigned parseFlags, typename InputStream, typename Handler>
     void ParseValue(InputStream& is, Handler& handler) {
-        switch (is.Peek()) {
-            case 'n': ParseNull  <parseFlags>(is, handler); break;
-            case 't': ParseTrue  <parseFlags>(is, handler); break;
-            case 'f': ParseFalse <parseFlags>(is, handler); break;
-            case '"': ParseString<parseFlags>(is, handler); break;
-            case '{': ParseObject<parseFlags>(is, handler); break;
-            case '[': ParseArray <parseFlags>(is, handler); break;
-            default :
-                      ParseNumber<parseFlags>(is, handler);
-                      break;
-
+      if (cache.size() > 0) {
+        is.prepend(cache);
+      }
+      switch (is.Peek()) {
+      case 'n': collect_cache = true; cache.push_back('n'); ParseNull  <parseFlags>(is, handler); break;
+      case 't': collect_cache = true; cache.push_back('t'); ParseTrue  <parseFlags>(is, handler); break;
+      case 'f': collect_cache = true; cache.push_back('f'); ParseFalse <parseFlags>(is, handler); break;
+      case '"': ParseString<parseFlags>(is, handler); break;
+      case '{': ParseObject<parseFlags>(is, handler); break;
+      case '[': ParseArray <parseFlags>(is, handler); break;  
+      case '\0': string_parse_found_zero = true; ESP_LOGE("moodle_setup", "NULL IN PARSE VALUE"); break;
+      default :
+              collect_cache = true;
+              ParseNumber<parseFlags>(is, handler);
+              collect_cache = false;
+              if (is.Peek() == '\0' && handler.last_number > 0) {
+                cache = std::to_string(handler.last_number);
+                handler.last_number = 0;
+                if (cache.size() > 0) ESP_LOGE("moodle_setup", "NUMBER CACHE: len: %d %s", cache.size(), cache.c_str());
+                return;
+              }
+              break;              
         }
+      collect_cache = false;
+      if (parseResult_.IsError()) {
+        if (cache.size() > 0) ESP_LOGE("moodle_setup", "CACHE: len: %d %s", cache.size(), cache.c_str());
+      }
+      else {
+        cache = "";
+      }
     }
 
     // Iterative Parsing
@@ -2117,8 +2271,10 @@ private:
 
         case IterativeParsingMemberKeyState:
             ParseString<parseFlags>(is, handler, true);
-            if (HasParseError())
+            if (HasParseError()){
+              ESP_LOGI("moodle", "MEMBERKEYSTATE PARSEERROR");
                 return IterativeParsingErrorState;
+            }
             else
                 return dst;
 

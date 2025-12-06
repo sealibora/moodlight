@@ -29,12 +29,50 @@ namespace moodle_setup {
     MOODLE_STATE_IDLE
   };
 
-  struct MoodleEvent {
-    uint32_t id = 0;
-    std::string name;
-    uint32_t timestamp;
+
+  // Tune these limits for your use-case
+  static constexpr size_t MAX_STORED_EVENTS = 10;
+  static constexpr size_t MAX_NAME_LEN      = 20;
+  static constexpr size_t MAX_COURSE_LEN    = 10;
+
+
+  struct SaveTest {
+    uint32_t override_ids[MAX_STORED_EVENTS];
+  } PACKED;
+
+  // A compact POD version that can be stored in prefs
+  struct StoredEventMinimal {
+    uint64_t id;
+    uint32_t deadline;
+    uint8_t overdue;      // use 0/1 instead of bool to be safe
+    uint8_t user_silenced;
+    char name[MAX_NAME_LEN];        // tune sizes as you like
+    char course[MAX_COURSE_LEN];
+  } PACKED;
+
+  // Array of POD events
+  struct StoredEventArray {
+    uint16_t count;                // how many are valid in events[]
+    StoredEventMinimal events[MAX_STORED_EVENTS];
+  } PACKED;
+
+  struct ParseEvent {
+    uint64_t id = 0;
+    uint32_t deadline;
+    bool overdue = false;
+    bool hasId = false;
+    std::string name; 
+    bool hasOverdue = false;
+    void reset(){ id=0; overdue=false; hasId=false; hasOverdue=false; }
   };
 
+
+  struct EventMinimal {
+    uint32_t id = 0, deadline = 0;
+    bool overdue = false;
+    bool user_silenced = false;
+    std::string name, course;
+  };
 
 class MoodleSetup : public AsyncWebHandler, public Component {
  public:
@@ -61,6 +99,10 @@ class MoodleSetup : public AsyncWebHandler, public Component {
         return true;
     }
     if (request->method() == HTTP_POST) {
+      if (request->url() == F("/moodle/light"))
+        return true;
+    }
+    if (request->method() == HTTP_POST) {
       if (request->url() == F("/moodle/start"))
         return true;
     }
@@ -74,14 +116,23 @@ class MoodleSetup : public AsyncWebHandler, public Component {
   void handleRequest(AsyncWebServerRequest *req) override;
   bool isRequestHandlerTrivial() const { return false; };
   ESPPreferenceObject pref_;
+  ESPPreferenceObject events_pref_;
+  ESPPreferenceObject test_pref_;
+
+  std::vector<EventMinimal> events;
 
   void set_http(esphome::http_request::HttpRequestComponent *h) { this->http_ = h; }
   void set_time(esphome::time::RealTimeClock *t) { time_ = t; }
+  void set_light(esphome::light::LightState *l);
 
   bool call_ws_(const std::string &url, const std::string &body, std::string &out_json);
 
   void set_base_url(const std::string &base_url);
   esphome::http_request::HttpRequestComponent *http_{nullptr};
+
+  char is_event_known(const uint64_t id);
+  void add_event_and_save_(const ParseEvent &ev);
+
 
  protected:
   MoodleState state_{MOODLE_STATE_OFFLINE};
@@ -97,14 +148,19 @@ class MoodleSetup : public AsyncWebHandler, public Component {
   std::string password;
   std::string token;
 
+
   static String html_escape_(const char *in);
   static String get_param_(AsyncWebServerRequest *req, const char *name);
 
   void init_prefs_();
   void load_from_prefs_();
+  bool load_events_from_prefs_();
+
   void save_to_prefs_();
+  void save_events_to_prefs_();
 
   esphome::time::RealTimeClock *time_{nullptr};
+  esphome::light::LightState *light_{nullptr};
 
 
 

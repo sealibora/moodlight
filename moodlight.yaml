@@ -126,11 +126,13 @@ esphome:
 esp8266:
   board: esp8285
   restore_from_flash: true
+  framework:
+    version: 3.1.2
 
 preferences:
   flash_write_interval: 10min
 
-api:
+#api:
 
 ota:
   - platform: esphome
@@ -139,8 +141,8 @@ logger:
   level: ${log_level}
   baud_rate: 0
 
-mdns:
-  disabled: false
+#mdns:
+#  disabled: false
 
 web_server:
   port: 80
@@ -167,27 +169,27 @@ binary_sensor:
     name: "Status"
     entity_category: diagnostic
 
-sensor:
-  - platform: uptime
-    name: "Uptime Sensor"
-    id: uptime_sensor
-    entity_category: diagnostic
-    internal: true
+# sensor:
+#   - platform: uptime
+#     name: "Uptime Sensor"
+#     id: uptime_sensor
+#     entity_category: diagnostic
+#     internal: true
 
-  - platform: wifi_signal
-    name: "WiFi Signal dB"
-    id: wifi_signal_db
-    update_interval: 60s
-    entity_category: "diagnostic"
+#   - platform: wifi_signal
+#     name: "WiFi Signal dB"
+#     id: wifi_signal_db
+#     update_interval: 60s
+#     entity_category: "diagnostic"
 
-  - platform: copy
-    source_id: wifi_signal_db
-    name: "WiFi Signal Percent"
-    filters:
-      - lambda: return min(max(2 * (x + 100.0), 0.0), 100.0);
-    unit_of_measurement: "Signal %"
-    entity_category: "diagnostic"
-    device_class: ""
+#   - platform: copy
+#     source_id: wifi_signal_db
+#     name: "WiFi Signal Percent"
+#     filters:
+#       - lambda: return min(max(2 * (x + 100.0), 0.0), 100.0);
+#     unit_of_measurement: "Signal %"
+#     entity_category: "diagnostic"
+#     device_class: ""
 
 button:
   - platform: restart
@@ -251,50 +253,50 @@ light:
     warm_white_color_temperature: 3000K
     color_interlock: ${color_interlock}
 
-text_sensor:
-  - platform: wifi_info
-    ip_address:
-      name: "IP Address"
-      entity_category: diagnostic
-    ssid:
-      name: "Connected SSID"
-      entity_category: diagnostic
-    mac_address:
-      name: "Mac Address"
-      entity_category: diagnostic
+# text_sensor:
+#   - platform: wifi_info
+#     ip_address:
+#       name: "IP Address"
+#       entity_category: diagnostic
+#     ssid:
+#       name: "Connected SSID"
+#       entity_category: diagnostic
+#     mac_address:
+#       name: "Mac Address"
+#       entity_category: diagnostic
 
-  #  Creates a sensor showing when the device was last restarted
-  - platform: template
-    name: 'Last Restart'
-    id: device_last_restart
-    icon: mdi:clock
-    entity_category: diagnostic
-#    device_class: timestamp
+#   #  Creates a sensor showing when the device was last restarted
+#   - platform: template
+#     name: 'Last Restart'
+#     id: device_last_restart
+#     icon: mdi:clock
+#     entity_category: diagnostic
+# #    device_class: timestamp
 
-  #  Creates a sensor of the uptime of the device, in formatted days, hours, minutes and seconds
-  - platform: template
-    name: "Uptime"
-    entity_category: diagnostic
-    lambda: |-
-      int seconds = (id(uptime_sensor).state);
-      int days = seconds / (24 * 3600);
-      seconds = seconds % (24 * 3600);
-      int hours = seconds / 3600;
-      seconds = seconds % 3600;
-      int minutes = seconds /  60;
-      seconds = seconds % 60;
-      if ( days > 3650 ) {
-        return { "Starting up" };
-      } else if ( days ) {
-        return { (String(days) +"d " + String(hours) +"h " + String(minutes) +"m "+ String(seconds) +"s").c_str() };
-      } else if ( hours ) {
-        return { (String(hours) +"h " + String(minutes) +"m "+ String(seconds) +"s").c_str() };
-      } else if ( minutes ) {
-        return { (String(minutes) +"m "+ String(seconds) +"s").c_str() };
-      } else {
-        return { (String(seconds) +"s").c_str() };
-      }
-    icon: mdi:clock-start
+#   #  Creates a sensor of the uptime of the device, in formatted days, hours, minutes and seconds
+#   - platform: template
+#     name: "Uptime"
+#     entity_category: diagnostic
+#     lambda: |-
+#       int seconds = (id(uptime_sensor).state);
+#       int days = seconds / (24 * 3600);
+#       seconds = seconds % (24 * 3600);
+#       int hours = seconds / 3600;
+#       seconds = seconds % 3600;
+#       int minutes = seconds /  60;
+#       seconds = seconds % 60;
+#       if ( days > 3650 ) {
+#         return { "Starting up" };
+#       } else if ( days ) {
+#         return { (String(days) +"d " + String(hours) +"h " + String(minutes) +"m "+ String(seconds) +"s").c_str() };
+#       } else if ( hours ) {
+#         return { (String(hours) +"h " + String(minutes) +"m "+ String(seconds) +"s").c_str() };
+#       } else if ( minutes ) {
+#         return { (String(minutes) +"m "+ String(seconds) +"s").c_str() };
+#       } else {
+#         return { (String(seconds) +"s").c_str() };
+#       }
+#     icon: mdi:clock-start
 
 time:
   - platform: sntp
@@ -309,16 +311,16 @@ time:
       - "${sntp_server_2}"
       - "${sntp_server_3}"
   # Publish the time the device was last restarted
-    on_time_sync:
-      then:
-        # Update last restart time, but only once.
-        - if:
-            condition:
-              lambda: 'return id(device_last_restart).state == "";'
-            then:
-              - text_sensor.template.publish:
-                  id: device_last_restart
-                  state: !lambda 'return id(sntp_time).now().strftime("%a %d %b %Y - %I:%M:%S %p");'
+    # on_time_sync:
+    #   then:
+    #     # Update last restart time, but only once.
+    #     - if:
+    #         condition:
+    #           lambda: 'return id(device_last_restart).state == "";'
+    #         then:
+    #           - text_sensor.template.publish:
+    #               id: device_last_restart
+    #               state: !lambda 'return id(sntp_time).now().strftime("%a %d %b %Y - %I:%M:%S %p");'
 
 script:
   - id: fast_boot_script
@@ -359,6 +361,12 @@ external_components:
       type: local   # loe components/ alamkaustast
       path: components
 
+  # - source: github://pr#7884
+    # components: [http_request]
+    # refresh: 1h
+
+  # - source: github://hlfcode/esphome@For-V2025.5.2
+    # components: [ http_request ]
 
 http_request:
   id: http_client
@@ -370,3 +378,4 @@ moodle_setup:
   http_id: http_client
   base_url: tlu.ee
   time_id: sntp_time
+  light_id: rgbct_light
